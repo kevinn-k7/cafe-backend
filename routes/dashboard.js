@@ -19,6 +19,13 @@ router.get('/', async (req, res) => {
       WHERE DATE_TRUNC('month', fecha) = DATE_TRUNC('month', CURRENT_DATE)
     `);
 
+    // 🗓️🔥 Ventas del día (NUEVO)
+    const ventasHoy = await pool.query(`
+      SELECT COALESCE(SUM(total), 0) AS total_hoy
+      FROM ventas
+      WHERE DATE(fecha) = CURRENT_DATE
+    `);
+
     // 💳 Ventas pendientes
     const pendientes = await pool.query(`
       SELECT COUNT(*) AS total_pendientes
@@ -36,31 +43,37 @@ router.get('/', async (req, res) => {
       ORDER BY mes
     `);
 
-      // 📄 Últimas ventas
-      const ventasLista = await pool.query(`
-      SELECT v.fecha, p.nombre AS presentacion, v.cantidad, v.total
+    // 📄 Últimas ventas
+    const ventasLista = await pool.query(`
+      SELECT 
+        v.fecha, 
+        p.nombre AS presentacion, 
+        v.cantidad, 
+        v.total
       FROM ventas v
       JOIN presentaciones p ON v.presentacion_id = p.id
       ORDER BY v.fecha DESC
       LIMIT 50
     `);
 
-        // 📄 Compras / gastos
-      const comprasLista = await pool.query(`
-        SELECT fecha, descripcion, total
-        FROM compras
-        ORDER BY fecha DESC
-        LIMIT 50
-      `);
+    // 📄 Compras / gastos
+    const comprasLista = await pool.query(`
+      SELECT fecha, descripcion, total
+      FROM compras
+      ORDER BY fecha DESC
+      LIMIT 50
+    `);
 
     // 🥧 Estado de pagos
-    const estadoPagos = (await pool.query(`
+    const estadoPagosQuery = await pool.query(`
       SELECT 
         estado_pago,
         COUNT(*) AS total
       FROM ventas
       GROUP BY estado_pago
-    `)).rows.map(r => ({
+    `);
+
+    const estadoPagos = estadoPagosQuery.rows.map(r => ({
       estado_pago: r.estado_pago,
       total: Number(r.total)
     }));
@@ -69,13 +82,16 @@ router.get('/', async (req, res) => {
     const ventas = Number(ventasMes.rows[0].total_ventas);
     const gastos = Number(gastosMes.rows[0].total_gastos);
     const gananciaReal = ventas - gastos;
+    const ventasDelDia = Number(ventasHoy.rows[0].total_hoy);
 
     // 📤 Respuesta
     res.json({
       ventas_mes: ventas,
       gastos_mes: gastos,
       ganancia_mes: gananciaReal,
+      ventas_hoy: ventasDelDia, // 🔥 NUEVO
       ventas_pendientes: Number(pendientes.rows[0].total_pendientes),
+
       ventas_lista: ventasLista.rows,
       compras_lista: comprasLista.rows,
 
